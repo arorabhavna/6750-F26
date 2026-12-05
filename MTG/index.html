@@ -1,43 +1,15 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mind The Gulf - Welcome</title>
-  <link rel="stylesheet" href="mtg-style.css">
-</head>
-<body>
-  <main class="landing-shell landing-wallpaper">
-    <section class="landing-hero">
-      <div class="landing-float-icons" aria-hidden="true">
-        <div class="vline v1"><span class="fi">✈️</span><span class="fi">🗺️</span><span class="fi">🎒</span><span class="fi">☕</span><span class="fi">🏔️</span></div>
-        <div class="vline v2"><span class="fi">🧳</span><span class="fi">🏕️</span><span class="fi">🧭</span><span class="fi">🚆</span><span class="fi">🛶</span></div>
-        <div class="vline v3"><span class="fi">📸</span><span class="fi">🎟️</span><span class="fi">📍</span><span class="fi">🧺</span><span class="fi">🎵</span></div>
-        <div class="vline v4"><span class="fi">🏙️</span><span class="fi">🚴</span><span class="fi">⛵</span><span class="fi">🍽️</span><span class="fi">🚕</span></div>
-        <div class="vline v5"><span class="fi">📖</span><span class="fi">🏖️</span><span class="fi">🚌</span><span class="fi">🚢</span><span class="fi">✈️</span></div>
-        <div class="vline v6"><span class="fi">🗺️</span><span class="fi">🎒</span><span class="fi">☕</span><span class="fi">🏔️</span><span class="fi">🧭</span></div>
-        <div class="vline v7"><span class="fi">🧳</span><span class="fi">🚆</span><span class="fi">📸</span><span class="fi">🎟️</span><span class="fi">📍</span></div>
-        <div class="vline v8"><span class="fi">🧺</span><span class="fi">🎵</span><span class="fi">🚕</span><span class="fi">📖</span><span class="fi">🏕️</span></div>
-      </div>
-      <div class="landing-center-card">
-        <div class="landing-logo-wrap">
-          <img src="mtg-logo.png" alt="Mind The Gulf logo">
-        </div>
-        <button id="letsGoBtn" class="btn landing-go-btn" type="button">Lets Make That Getaway happen!</button>
-      </div>
-    </section>
-  </main>
-
-  <script>
-    (function () {
-      const button = document.getElementById("letsGoBtn");
-      button.addEventListener("click", function () {
-        localStorage.setItem("mtgSignedIn", "1");
-        const params = new URLSearchParams(window.location.search);
-        const next = params.get("next") || "mtg-profile.html";
-        window.location.href = next;
-      });
-    })();
-  </script>
-</body>
-</html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mind the Gulf prototypes</title>
+<style>body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#e8eaed;color:#1b1f25}
+main{max-width:640px;margin:0 auto;padding:32px 16px;display:grid;gap:14px}a{display:block;background:#fff;border:1px solid #c2c8d0;border-radius:12px;padding:14px 16px;color:inherit;text-decoration:none}
+a b{display:block;color:#2c5fd3}small{color:#545c67}</style></head><body><main>
+<h1 style="margin:0;font-size:22px">Mind the Gulf: initial prototypes</h1>
+<p style="margin:0;color:#545c67">Medium-fidelity wireframes for planning one day of a group trip. Sample data only.</p>
+<a href="Prototype-A/index.html"><b>Prototype A: Unified Trip Planner</b><small>A shared workspace that connects personal preferences, group coordination, and final day-itinerary planning.</small></a>
+<a href="Prototype-B/chat-planner.html"><b>Prototype B: Chat Planner</b><small>The group plans inside its existing group chat.</small></a>
+<a href="Prototype-C/day-board.html"><b>Prototype C: Day Board</b><small>A shared timeline with live checks for opening hours, travel time and clashes.</small></a>
+</main></body></html>

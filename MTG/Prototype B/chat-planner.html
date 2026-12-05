@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: wireframe canvas, phone-sized prototype on the left, scenario/tasks/screen map on the right (stacks on narrow screens).
+   Single light "paper wireframe" look on purpose: grey structure, one blue for things you can press, status colours only with icon + text. */
+:root {
+  --canvas: #e8eaed;
+  --paper: #ffffff;
+  --ink: #1b1f25;
+  --ink-2: #545c67;
+  --ink-3: #848c97;
+  --line: #c2c8d0;
+  --line-2: #dde1e6;
+  --fill: #f2f4f6;
+  --fill-2: #e7eaee;
+  --accent: #2c5fd3;
+  --accent-soft: #e6ecfa;
+  --accent-line: #c5d3f3;
+  --ok: #1b7340;
+  --ok-soft: #e2f1e7;
+  --bad: #b3302d;
+  --bad-soft: #f7e2e1;
+  --warn: #8a5300;
+  --warn-soft: #f8eedb;
+  --shade: rgba(27, 31, 37, 0.32);
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { background: var(--canvas); color: var(--ink); }
+body { margin: 0; font: 14px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+.page {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 22px 36px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background-image: radial-gradient(var(--line-2) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.top { display: grid; gap: 6px; margin-bottom: 18px; max-width: 70ch; }
+.eyebrow { font: 500 11.5px/1.3 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.top h1 { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 600; text-wrap: balance; }
+.top p { margin: 0; color: var(--ink-2); }
+.stamp { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px dashed var(--ink-3); border-radius: 6px; font: 500 11px/1.6 var(--font-mono); color: var(--ink-2); vertical-align: middle; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 392px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 880px) { .layout { grid-template-columns: minmax(0, 1fr); } .device-col { justify-self: center; width: 100%; max-width: 392px; } }
+
+/* ---------- phone ---------- */
+.phone {
+  position: relative; width: 100%; max-width: 392px;
+  height: min(780px, calc(100vh - 150px)); min-height: 620px;
+  background: var(--paper); border: 1.5px solid var(--line); border-radius: 30px;
+  overflow: hidden; display: flex; flex-direction: column;
+}
+@media (max-width: 440px) { .phone { border-radius: 18px; height: 80vh; min-height: 560px; } }
+.status { display: flex; justify-content: space-between; padding: 10px 20px 4px; font: 500 11px var(--font-mono); color: var(--ink-3); }
+.chat-head { display: flex; align-items: center; gap: 10px; padding: 6px 12px 10px; border-bottom: 1px solid var(--line-2); }
+.chev { font-size: 22px; line-height: 1; color: var(--ink-3); width: 14px; }
+.gav { width: 34px; height: 34px; border-radius: 50%; background: var(--fill-2); border: 1px solid var(--line); display: grid; place-items: center; font: 600 12px var(--font-mono); color: var(--ink-2); }
+.chat-title { display: grid; line-height: 1.2; min-width: 0; }
+.chat-title b { font-weight: 600; font-size: 15px; }
+.chat-title span { font-size: 12px; color: var(--ink-3); }
+.pinned {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+  padding: 8px 14px; border: 0; border-bottom: 1px solid var(--accent-line);
+  background: var(--accent-soft); cursor: pointer; font-size: 13px;
+}
+.pinned .pin { font: 600 10.5px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+.pinned .go { margin-left: auto; color: var(--accent); font-weight: 600; }
+.chat { flex: 1; overflow-y: auto; padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 9px; background: var(--fill); }
+.day-sep { align-self: center; font: 500 11px var(--font-mono); color: var(--ink-3); padding: 2px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line-2); }
+.msg { display: grid; gap: 2px; max-width: 82%; }
+.msg .who { font-size: 11px; color: var(--ink-3); padding-left: 2px; }
+.bubble { background: var(--paper); border: 1px solid var(--line-2); border-radius: 12px; border-top-left-radius: 4px; padding: 7px 10px; }
+.msg.me { align-self: flex-end; }
+.msg.me .who { text-align: right; padding-right: 2px; }
+.msg.me .bubble { background: var(--accent-soft); border-color: var(--accent-line); border-radius: 12px; border-top-right-radius: 4px; }
+.sys { align-self: center; max-width: 92%; text-align: center; font-size: 12px; color: var(--ink-2); background: var(--paper); border: 1px solid var(--line-2); border-radius: 10px; padding: 6px 10px; display: grid; gap: 6px; justify-items: center; }
+.sys.ok { color: var(--ok); background: var(--ok-soft); border-color: #bfdcc9; }
+.sys.bad { color: var(--bad); background: var(--bad-soft); border-color: #ecc3c1; }
+.typing { align-self: flex-start; font: 500 12px var(--font-mono); color: var(--ink-3); padding: 4px 8px; }
+
+.card { align-self: stretch; background: var(--paper); border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.card.solid { border-style: solid; }
+.card-head { display: flex; align-items: center; gap: 7px; font: 600 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); }
+.bot-ico { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--ink-2); display: inline-grid; place-items: center; font-size: 9px; }
+.card p { margin: 0; }
+.card h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.fine { font-size: 12px; color: var(--ink-3); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.superseded { font: 500 11px var(--font-mono); color: var(--ink-3); }
+
+.btn { font: 600 13px/1.2 var(--font-ui); border-radius: 10px; padding: 9px 12px; border: 1.5px solid var(--ink-2); background: var(--paper); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { padding: 6px 10px; font-size: 12.5px; }
+.btn.block { width: 100%; }
+.btn:disabled { opacity: .42; cursor: not-allowed; }
+.btn.link { border: 0; background: none; color: var(--accent); padding: 4px 2px; }
+
+.composer { display: flex; gap: 8px; align-items: center; padding: 8px 10px 12px; border-top: 1px solid var(--line-2); background: var(--paper); }
+.composer .input { flex: 1; border: 1px solid var(--line); border-radius: 18px; padding: 8px 12px; color: var(--ink-3); font-size: 13px; }
+.composer .send { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; color: var(--ink-3); }
+
+/* plan rows */
+.tl { display: grid; }
+.tl-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; padding: 6px 4px; border-top: 1px dashed var(--line-2); align-items: baseline; }
+.tl-row:first-child { border-top: 0; }
+.tl-time { font: 500 12px var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tl-what { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; }
+.tl-what b { font-weight: 600; font-size: 13.5px; }
+.tl-row.free b { font-weight: 400; font-style: italic; color: var(--ink-2); }
+.tl-row.added { background: var(--ok-soft); border-radius: 6px; }
+.tl-gap { font-size: 11.5px; color: var(--ink-3); padding: 0 0 2px 96px; }
+.tag { font-size: 11px; color: var(--ink-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 0 7px; background: var(--fill); white-space: nowrap; }
+.tag.must { border-color: var(--ink-3); color: var(--ink); font-weight: 600; }
+.tag.new { border-color: #bfdcc9; color: var(--ok); background: var(--ok-soft); font-weight: 600; }
+.misfit { display: grid; gap: 6px; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); border: 1px solid #ead6ad; }
+.misfit-title { font: 600 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--warn); }
+.misfit ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12.5px; }
+.musts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid transparent; }
+.pill.ok { color: var(--ok); background: var(--ok-soft); border-color: #bfdcc9; }
+.pill.bad { color: var(--bad); background: var(--bad-soft); border-color: #ecc3c1; }
+.pill.wait { color: var(--ink-2); background: var(--fill); border-color: var(--line-2); }
+
+/* sheets */
+.backdrop { position: absolute; inset: 0; background: var(--shade); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; max-height: 90%; display: flex; flex-direction: column; background: var(--paper); border-top: 1.5px solid var(--line); border-radius: 18px 18px 0 0; animation: rise .18s ease-out; }
+.sheet.full { top: 0; max-height: none; border-radius: 0; border-top: 0; animation: none; }
+@keyframes rise { from { transform: translateY(24px); } to { transform: none; } }
+.grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 8px auto 0; }
+.sheet-head { padding: 8px 16px 10px; border-bottom: 1px solid var(--line-2); display: grid; gap: 3px; }
+.sheet-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.sheet-head p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.sheet-body { flex: 1; overflow-y: auto; padding: 12px 16px; display: grid; gap: 10px; align-content: start; }
+.sheet-foot { padding: 10px 16px 14px; border-top: 1px solid var(--line-2); display: grid; gap: 6px; }
+.close-x { position: absolute; right: 12px; top: 12px; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); cursor: pointer; color: var(--ink-2); }
+
+.idea { border: 1px solid var(--line-2); border-radius: 10px; padding: 9px 10px; display: grid; gap: 7px; }
+.idea-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.idea-name { font-weight: 600; }
+.idea-from { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.idea-meta { font: 12px var(--font-mono); color: var(--ink-2); }
+.others { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font-size: 11.5px; border: 1px solid var(--line-2); border-radius: 999px; padding: 0 7px; background: var(--fill); color: var(--ink-2); }
+.chip.must { color: var(--ink); border-color: var(--ink-3); font-weight: 600; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { padding: 7px 0; background: var(--paper); border: 0; border-left: 1px solid var(--line); font-size: 12.5px; cursor: pointer; }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+.answered { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
+
+.opt { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; text-align: left; width: 100%; border: 1.5px solid var(--line-2); border-radius: 12px; padding: 10px 12px; background: var(--paper); cursor: pointer; }
+.opt[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.radio { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ink-3); margin-top: 2px; display: grid; place-items: center; }
+.opt[aria-checked="true"] .radio { border-color: var(--accent); }
+.opt[aria-checked="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.opt-body { display: grid; gap: 4px; }
+.opt-title { font-weight: 600; }
+.changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font: 12px var(--font-mono); color: var(--ink-2); }
+.changes .plus { color: var(--ok); }
+.changes .minus { color: var(--bad); }
+.changes .move { color: var(--accent); }
+.why { font-size: 12.5px; color: var(--ink-2); background: var(--fill); border-radius: 8px; padding: 8px 10px; }
+
+.tally { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.tabs button { padding: 7px 0; border: 0; border-left: 1px solid var(--line); background: var(--paper); cursor: pointer; font-size: 12.5px; }
+.tabs button:first-child { border-left: 0; }
+.tabs button[aria-selected="true"] { background: var(--ink); color: #fff; font-weight: 600; }
+.now { border: 1.5px solid var(--accent); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.now .lbl, .next .lbl { font: 600 10.5px var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.next { border: 1px solid var(--line-2); border-radius: 12px; padding: 10px 12px; display: grid; gap: 4px; }
+.next .lbl { color: var(--ink-3); }
+
+/* side panel */
+.side { display: grid; gap: 14px; min-width: 0; }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+.panel h2 { margin: 0; font: 500 11.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+.panel p { margin: 0; max-width: 62ch; }
+.panel ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; max-width: 62ch; }
+.screens { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.screen-btn { display: flex; gap: 8px; align-items: center; text-align: left; border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 9px; background: var(--paper); cursor: pointer; font-size: 13px; }
+.screen-btn .n { font: 600 11px var(--font-mono); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); color: var(--ink-2); flex: none; }
+.screen-btn[aria-current="step"] { border-color: var(--ink); background: var(--fill); font-weight: 600; }
+.screen-btn[aria-current="step"] .n { background: var(--ink); color: #fff; border-color: var(--ink); }
+details.panel summary { cursor: pointer; font: 500 11.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+details.panel[open] summary { margin-bottom: 4px; }
+.notes { display: grid; gap: 6px; font-size: 13.5px; }
+.notes p { max-width: 62ch; }
+.legend { font-size: 12.5px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="top">
+    <div class="eyebrow">Mind the Gulf · CS 6750 team project · Prototype B</div>
+    <h1>Chat Planner <span class="stamp">medium-fidelity wireframe</span></h1>
+    <p>The Jackets plan Day 2 of their Kodai Escape without leaving the group chat. A planning helper collects the ideas from the chat, everyone marks what they want, and the agreed plan stays pinned at the top. The group, people, places and opening hours are the same sample data as Prototype A.</p>
+  </header>
+
+  <main class="layout">
+    <section class="device-col" aria-label="Prototype">
+      <div class="phone" id="phone">
+        <div class="status"><span>9:41</span><span>wireframe</span></div>
+        <div class="chat-head">
+          <span class="chev" aria-hidden="true">‹</span>
+          <span class="gav" aria-hidden="true">TJ</span>
+          <div class="chat-title"><b>The Jackets</b><span>George (you), Aruna, Bhavna, Jonah, Durga, Angel</span></div>
+        </div>
+        <button class="pinned" id="pinned" data-act="open-plan" hidden>
+          <span class="pin">Pinned</span><span id="pinned-text">Kodai Day 2 plan · v2 · agreed by 6 of 6</span><span class="go">Open ›</span>
+        </button>
+        <div class="chat" id="chat" aria-live="polite"></div>
+        <div class="composer" aria-hidden="true"><div class="input">Message</div><div class="send">➤</div></div>
+        <div class="backdrop" id="backdrop" hidden></div>
+        <div class="sheet" id="sheet" role="dialog" aria-modal="true" hidden></div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>Scenario</h2>
+        <p>You are <b>George</b>, the group's logistics lead. The Jackets are on the Kodai Escape trip in Kodaikanal and need to agree on Day 2. Seven ideas are scattered through the group chat. Pillar Rocks closes at 17:00 and is 35 minutes out of town, the guided food trail only starts at 16:00, and dinner at Astoria opens at 18:30.</p>
+      </section>
+      <section class="panel">
+        <h2>Tasks</h2>
+        <ol>
+          <li>Gather the ideas from the chat and mark Lake Boating as your must-see.</li>
+          <li>Look at the draft plan. Whose must-see is missing, and why?</li>
+          <li>Propose a change so everyone's must-see fits.</li>
+          <li>Open the agreed plan. What changed from the draft?</li>
+        </ol>
+      </section>
+      <section class="panel">
+        <h2>Screens</h2>
+        <div class="screens" id="screens"></div>
+        <div class="row"><button class="btn small" data-side="reset">Start over</button></div>
+      </section>
+      <details class="panel">
+        <summary>Design notes for this screen</summary>
+        <div class="notes" id="notes"></div>
+      </details>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var ME = "George";
+  var PEOPLE = ["George", "Aruna", "Bhavna", "Jonah", "Durga", "Angel"];
+  var OTHERS = PEOPLE.filter(function (p) { return p !== ME; });
+  /* Places, proposers, opening hours and usual times follow Prototype A's "Kodai Escape" sample trip. */
+  var IDEAS = [
+    { id: "coakers", name: "Coaker's Walk", dur: "1 h 30 m", hours: "6:00–18:00", area: "Hillside", from: "Jonah", marks: { Jonah: "must", Aruna: "like", Angel: "like", Bhavna: "like" } },
+    { id: "bryant", name: "Bryant Park", dur: "1 h 30 m", hours: "8:00–18:00", area: "Lake", from: "Durga", marks: { Durga: "must", Bhavna: "like" } },
+    { id: "pillar", name: "Pillar Rocks", dur: "1 h 45 m", hours: "9:00–17:00", area: "35 min out of town", from: "Aruna", marks: { Aruna: "must", Angel: "like", Jonah: "like" } },
+    { id: "boating", name: "Lake Boating", dur: "1 h 30 m", hours: "9:00–17:30", area: "Lake", from: "Bhavna", marks: { Durga: "like", Angel: "like", Bhavna: "like" } },
+    { id: "astoria", name: "Dinner at Astoria", dur: "1 h 30 m", hours: "18:30–22:30", area: "Town", from: "Angel", marks: { Angel: "must", Aruna: "like", Bhavna: "like", Jonah: "like", Durga: "like" } },
+    { id: "foodtrail", name: "Food trail (guided)", dur: "2 h 30 m", hours: "starts 16:00 only", area: "Town", from: "Bhavna", marks: { Bhavna: "must", Jonah: "like" } },
+    { id: "cycling", name: "Lake cycling", dur: "1 h", hours: "7:00–18:00", area: "Lake", from: "Jonah", marks: { Jonah: "like", Durga: "like", Aruna: "skip" } }
+  ];
+  var BY_ID = {}; IDEAS.forEach(function (i) { BY_ID[i.id] = i; });
+  var MUSTS = { Aruna: "pillar", Bhavna: "foodtrail", Jonah: "coakers", Durga: "bryant", Angel: "astoria" }; // George's comes from his own marks
+
+  var V1 = [
+    { t: "08:00–09:30", id: "coakers" }, { gap: "15 min walk" },
+    { t: "10:00–11:30", id: "bryant" }, { gap: "35 min drive" },
+    { t: "12:15–14:00", id: "pillar" }, { gap: "35 min drive" },
+    { t: "15:00–16:30", id: "boating" }, { gap: "5 min walk" },
+    { t: "16:35–17:35", id: "cycling" }, { gap: "30 min drive" },
+    { t: "18:05–19:00", free: "Free time in town" },
+    { t: "19:00–20:30", id: "astoria" }
+  ];
+  var V2 = [
+    { t: "08:00–09:30", id: "coakers" }, { gap: "15 min walk" },
+    { t: "10:00–11:30", id: "bryant" }, { gap: "35 min drive" },
+    { t: "12:15–14:00", id: "pillar" }, { gap: "35 min drive" },
+    { t: "15:00–15:30", id: "boating", note: "30 min ride", changed: true }, { gap: "30 min drive" },
+    { t: "16:00–18:30", id: "foodtrail", note: "fixed start", added: true }, { gap: "5 min walk" },
+    { t: "19:00–20:30", id: "astoria" }
+  ];
+  var OPTIONS = {
+    shorter: {
+      title: "Shorter boat ride (30 min) so the food trail fits",
+      sub: "Keeps all six must-sees. Your Lake Boating becomes a 30-minute ride.",
+      changes: [["plus", "+ Food trail 16:00–18:30"], ["move", "~ Lake Boating 15:00–15:30 (was 1 h 30 m)"], ["minus", "− Lake cycling"]]
+    },
+    swap: {
+      title: "Lake Boating in the morning instead of Bryant Park",
+      sub: "Boating moves to 10:00–11:30 and the afternoon is free for the food trail.",
+      changes: [["plus", "+ Food trail 16:00–18:30"], ["move", "~ Lake Boating moved to 10:00–11:30"], ["minus", "− Bryant Park (Durga's must-see)"], ["minus", "− Lake cycling"]]
+    },
+    keep: {
+      title: "Keep the draft as it is",
+      sub: "Bhavna's must-see stays out of the day.",
+      changes: [["minus", "− Food trail (Bhavna's must-see)"]]
+    }
+  };
+  var VOTES = {
+    shorter: [
+      { who: "Bhavna", agree: true, text: "Yesss, thank you George 🙌 the food trail is in!" },
+      { who: "Jonah", agree: true, text: "Works for me" },
+      { who: "Aruna", agree: true, text: "👍" },
+      { who: "Durga", agree: true, text: "ok!" },
+      { who: "Angel", agree: true, text: "Dinner still at 7? perfect" }
+    ],
+    swap: [
+      { who: "Bhavna", agree: true, text: "Fine by me 👍" },
+      { who: "Jonah", agree: true, text: "ok" },
+      { who: "Aruna", agree: true, text: "👍" },
+      { who: "Angel", agree: true, text: "sure" },
+      { who: "Durga", agree: false, text: "Bryant Park was the one thing I asked for 😕 can we find another way?" }
+    ],
+    keep: [
+      { who: "Bhavna", agree: false, text: "The food trail is the one thing I really wanted 😕 even a shorter boat ride would work" }
+    ]
+  };
+  var BASE = [
+    { day: "Thursday" },
+    { who: "Jonah", text: "Day 2 plan? Coaker's Walk first thing, it's my one must-do 🌄" },
+    { who: "Aruna", text: "Pillar Rocks for me. It closes at 5 and it's about 35 min out of town" },
+    { who: "Durga", text: "Bryant Park in the morning? I really want to see the gardens 🌸" },
+    { who: "Bhavna", text: "Lake boating in the afternoon? It's open till 5:30" },
+    { who: "Bhavna", text: "Also the guided food trail. It only starts at 4 pm and takes 2.5 h. Can't miss it 🍜" },
+    { who: "Angel", text: "Dinner at Astoria! They open at 6:30" },
+    { who: "Jonah", text: "Lake cycling if there's time 🚲" },
+    { who: "Durga", text: "That's a lot for one day 😅 who's putting the plan together?" },
+    { type: "found" }
+  ];
+  var SCREENS = [
+    { n: 1, label: "Ideas in the chat" }, { n: 2, label: "Mark the ideas" }, { n: 3, label: "Draft plan" },
+    { n: 4, label: "Fit a must-see" }, { n: 5, label: "Group decides" }, { n: 6, label: "Agreed plan" }
+  ];
+  var NOTES = {
+    1: ["Meets the group where planning already happens. In our review analysis, the most common group complaint was having to get companions to install an app, create an account or click through onboarding just to see the plan (P2). Here nobody installs anything.",
+        "The helper offers to collect ideas but does not take over: 'Not now' keeps the group in control (user control and freedom)."],
+    2: ["Recognition rather than recall: every idea from the chat appears in one list with its duration, hours, area and who suggested it, so nobody scrolls back through the thread.",
+        "Three-level marks (Must / Like / Skip) are quick to give, and everyone's marks are visible. This narrows the gulf of evaluation for 'what does everyone actually want?'"],
+    3: ["The draft respects opening hours and travel time between areas, the feasibility gap reviewers complained about most (P5).",
+        "Feedback explains what did not fit and why, and the must-see chips make fairness visible at a glance instead of leaving it to one organiser's judgement."],
+    4: ["Trade-offs are explicit before anyone commits: each option lists what it adds, moves and drops (feedforward and error prevention).",
+        "Options are framed around people's must-sees, the preference that matters most for fairness."],
+    5: ["The decision happens next to the discussion. Batch reviewers protested when chat was separated from the plan (P4).",
+        "Votes give immediate feedback on who has agreed. A 'no' leads back to the options rather than restarting the plan."],
+    6: ["One pinned, versioned plan answers 'which version is current?' (P1). 'What changed' and 'seen by' are the questions organisers asked for in reviews.",
+        "'On the day' shows Now and Next, so the plan carries the group's memory during the trip (distributed cognition)."]
+  };
+
+  var S = {};
+  var timers = [];
+  var chatEl = document.getElementById("chat");
+  var sheetEl = document.getElementById("sheet");
+  var backdropEl = document.getElementById("backdrop");
+  var pinnedEl = document.getElementById("pinned");
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+  function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+
+  function reset() {
+    clearTimers();
+    S = { screen: 1, log: BASE.slice(), picks: {}, collected: false, sheet: null, option: null, version: 1, proposal: null, planTab: "plan", accepted: false };
+  }
+
+  function myMust() { for (var k in S.picks) { if (S.picks[k] === "must") return k; } return null; }
+  function mustOf(p) { return p === ME ? myMust() : MUSTS[p]; }
+  function planIds(plan) { return plan.filter(function (r) { return r.id; }).map(function (r) { return r.id; }); }
+
+  /* ---------- rendering ---------- */
+  function renderPlanRows(plan, opts) {
+    opts = opts || {};
+    var owners = {};
+    PEOPLE.forEach(function (p) { var m = mustOf(p); if (m) owners[m] = (owners[m] ? owners[m] + ", " : "") + (p === ME ? "You" : p); });
+    return '<div class="tl">' + plan.map(function (r) {
+      if (r.gap) return '<div class="tl-gap">↓ ' + esc(r.gap) + "</div>";
+      if (r.free) return '<div class="tl-row free"><span class="tl-time">' + r.t + '</span><span class="tl-what"><b>' + esc(r.free) + "</b></span></div>";
+      var idea = BY_ID[r.id], tags = "";
+      if (owners[r.id]) tags += '<span class="tag must">★ ' + owners[r.id] + "</span>";
+      if (r.note) tags += '<span class="tag">' + esc(r.note) + "</span>";
+      if (opts.showNew && r.added) tags += '<span class="tag new">new in v2</span>';
+      if (opts.showNew && r.changed) tags += '<span class="tag new">changed in v2</span>';
+      return '<div class="tl-row' + (opts.showNew && (r.added || r.changed) ? " added" : "") + '"><span class="tl-time">' + r.t + '</span><span class="tl-what"><b>' + esc(idea.name) + "</b>" + tags + "</span></div>";
+    }).join("") + "</div>";
+  }
+
+  function mustPills(plan) {
+    var ids = planIds(plan), html = "";
+    PEOPLE.forEach(function (p) {
+      var m = mustOf(p);
+      if (!m) { html += '<span class="pill wait">' + (p === ME ? "You" : p) + " · no must-see</span>"; return; }
+      var ok = ids.indexOf(m) >= 0;
+      html += '<span class="pill ' + (ok ? "ok" : "bad") + '">' + (ok ? "✓" : "✗") + " " + (p === ME ? "You" : p) + "</span>";
+    });
+    return html;
+  }
+
+  function renderLog() {
+    var html = "";
+    S.log.forEach(function (m, idx) {
+      if (m.day) { html += '<div class="day-sep">' + m.day + "</div>"; return; }
+      if (m.who) {
+        var me = m.who === ME;
+        html += '<div class="msg' + (me ? " me" : "") + '"><span class="who">' + (me ? "You" : m.who) + '</span><div class="bubble">' + esc(m.text) + "</div></div>";
+        return;
+      }
+      if (m.type === "typing") { html += '<div class="typing">Planner is putting a draft together…</div>'; return; }
+      if (m.type === "found") {
+        html += '<div class="card"><div class="card-head"><span class="bot-ico">P</span>Planner · in this chat</div>' +
+          "<p>I found <b>7 ideas</b> for Kodai Day 2 in this chat. Turn them into one plan everyone can see?</p>" +
+          (S.collected ? '<p class="superseded">Ideas collected ✓</p>' :
+            '<div class="row"><button class="btn primary" data-act="collect">Collect ideas</button><button class="btn" data-act="notnow">Not now</button></div>') +
+          '<p class="fine">Works inside this chat. Nobody installs anything or makes an account.</p></div>';
+        return;
+      }
+      if (m.type === "notnow") { html += '<div class="sys">Planner will stay quiet. Anyone can type “@planner collect” later.<button class="btn link" data-act="collect">Collect ideas now</button></div>'; return; }
+      if (m.type === "picks") {
+        var musts = [], likes = [];
+        IDEAS.forEach(function (i) { if (S.picks[i.id] === "must") musts.push(i.name); if (S.picks[i.id] === "like") likes.push(i.name); });
+        var t = (musts.length ? "★ Must: " + musts.join(", ") : "No must-see") + (likes.length ? " · 👍 " + likes.join(", ") : "");
+        html += '<div class="msg me"><span class="who">You</span><div class="bubble">' + esc(t) + "</div></div>";
+        html += '<div class="sys">Everyone has marked their ideas (6 of 6)</div>';
+        return;
+      }
+      if (m.type === "draft") {
+        var old = S.version > 1, mine = myMust();
+        var mineMissing = mine && planIds(V1).indexOf(mine) < 0;
+        html += '<div class="card solid"><div class="card-head"><span class="bot-ico">P</span>Planner · draft plan</div>' +
+          "<h3>Kodai Day 2 · v1</h3><p class=\"fine\">Built from everyone's marks. Opening hours and travel time between areas are checked.</p>" +
+          renderPlanRows(V1) +
+          '<div class="misfit"><span class="misfit-title">Did not fit (' + (mineMissing ? 2 : 1) + ")</span><ul>" +
+          "<li><b>Food trail (guided)</b> ★ Bhavna: it only runs 16:00–18:30. Lake Boating and Lake cycling keep the group at the lake until 17:35, and town is 30 min away.</li>" +
+          (mineMissing ? "<li><b>" + esc(BY_ID[mine].name) + "</b> ★ You: no slot that fits its hours.</li>" : "") +
+          "</ul></div>" +
+          '<div class="musts"><span>Must-sees in this plan:</span>' + mustPills(V1) + "</div>" +
+          (old ? '<p class="superseded">Replaced by v2 (pinned above)</p>' :
+            '<div class="row"><button class="btn primary" data-act="fix">Fit Bhavna\'s must-see</button><button class="btn" data-act="accept"' + (S.accepted ? " disabled" : "") + '>Accept as is</button><button class="btn link" data-act="open-v1">Full plan</button></div>') +
+          "</div>";
+        return;
+      }
+      if (m.type === "proposal") {
+        var o = OPTIONS[m.option], p = S.proposal && S.proposal.idx === idx ? S.proposal : m.final;
+        var agreed = [ME], against = [], waiting = [];
+        (p && p.votes || []).forEach(function (v) { (v.agree ? agreed : against).push(v.who); });
+        PEOPLE.forEach(function (x) { if (agreed.indexOf(x) < 0 && against.indexOf(x) < 0) waiting.push(x); });
+        function nm(x) { return x === ME ? "You" : x; }
+        var tally = agreed.map(function (x) { return '<span class="pill ok">✓ ' + nm(x) + "</span>"; }).join("") +
+          against.map(function (x) { return '<span class="pill bad">✗ ' + nm(x) + "</span>"; }).join("") +
+          waiting.map(function (x) { return '<span class="pill wait">… ' + nm(x) + "</span>"; }).join("");
+        html += '<div class="card solid"><div class="card-head"><span class="bot-ico">P</span>Proposal from you · Kodai Day 2</div>' +
+          "<h3>" + esc(o.title) + "</h3>" +
+          '<ul class="changes">' + o.changes.map(function (c) { return '<li class="' + c[0] + '">' + esc(c[1]) + "</li>"; }).join("") + "</ul>" +
+          '<div class="tally"><span>Agree ' + agreed.length + " of 6:</span>" + tally + "</div>" +
+          '<p class="fine">' + (p && p.status === "agreed" ? "Everyone agreed." : p && p.status === "rejected" ? "Not everyone agreed. The plan stays at v1." : "You proposed this, so your vote counts as agree. Waiting for the others.") + "</p></div>";
+        return;
+      }
+      if (m.type === "agreed") {
+        html += '<div class="sys ok"><span>✓ Everyone agreed. Kodai Day 2 plan v2 is pinned at the top of the chat.</span><button class="btn small primary" data-act="open-plan">Open plan</button></div>';
+        return;
+      }
+      if (m.type === "rejected") {
+        html += '<div class="sys bad"><span>' + esc(m.text) + '</span><button class="btn small" data-act="fix">See the options again</button></div>';
+        return;
+      }
+      if (m.type === "hint") { html += '<div class="sys">' + esc(m.text) + "</div>"; }
+    });
+    chatEl.innerHTML = html;
+    chatEl.scrollTop = chatEl.scrollHeight;
+  }
+
+  function renderIdeasSheet() {
+    var count = Object.keys(S.picks).length;
+    var rows = IDEAS.map(function (i) {
+      var others = OTHERS.map(function (p) {
+        var v = i.marks[p]; if (!v) return "";
+        return '<span class="chip' + (v === "must" ? " must" : "") + '">' + p + " " + (v === "must" ? "★ must" : v === "like" ? "👍" : "skip") + "</span>";
+      }).join("");
+      var mine = S.picks[i.id];
+      function b(val, label) { return '<button type="button" data-act="pick" data-id="' + i.id + '" data-val="' + val + '" aria-pressed="' + (mine === val) + '">' + label + "</button>"; }
+      return '<div class="idea"><div class="idea-top"><span class="idea-name">' + esc(i.name) + '</span><span class="idea-from">from ' + i.from + "</span></div>" +
+        '<div class="idea-meta">' + i.dur + " · " + i.hours + " · " + i.area + "</div>" +
+        (others ? '<div class="others">' + others + "</div>" : "") +
+        '<div class="seg" role="group" aria-label="Your mark for ' + esc(i.name) + '">' + b("must", "★ Must") + b("like", "👍 Like") + b("skip", "Skip") + "</div></div>";
+    }).join("");
+    sheetEl.className = "sheet";
+    sheetEl.setAttribute("aria-label", "Day 2 ideas");
+    sheetEl.innerHTML = '<div class="grab"></div><button class="close-x" data-act="close" aria-label="Close">✕</button>' +
+      '<div class="sheet-head"><h2>Kodai Day 2 ideas (7)</h2><p>Mark what you would like. Everyone in the chat sees the marks.</p>' +
+      '<div class="answered">' + OTHERS.map(function (p) { return '<span class="pill ok">✓ ' + p + "</span>"; }).join("") + '<span class="pill wait" id="you-pill">… You</span></div></div>' +
+      '<div class="sheet-body" id="ideas-body">' + rows + "</div>" +
+      '<div class="sheet-foot"><button class="btn primary block" id="done-picks" data-act="done-picks"' + (count ? "" : " disabled") + ">" + doneLabel(count) + "</button>" +
+      '<span class="fine" style="text-align:center">The draft plan is made once everyone has marked their ideas.</span></div>';
+    updateYouPill();
+  }
+  function doneLabel(n) { return n ? "Done · " + n + " marked" : "Mark at least one idea"; }
+  function updateYouPill() {
+    var pill = document.getElementById("you-pill"); if (!pill) return;
+    var n = Object.keys(S.picks).length;
+    pill.className = "pill " + (n ? "ok" : "wait"); pill.textContent = (n ? "✓ " : "… ") + "You";
+  }
+
+  function renderFixSheet() {
+    var opts = ["shorter", "swap", "keep"].map(function (k) {
+      var o = OPTIONS[k], on = S.option === k;
+      return '<button type="button" class="opt" role="radio" aria-checked="' + on + '" data-act="option" data-opt="' + k + '"><span class="radio"></span><span class="opt-body">' +
+        '<span class="opt-title">' + esc(o.title) + '</span><span class="fine">' + esc(o.sub) + "</span>" +
+        '<ul class="changes">' + o.changes.map(function (c) { return '<li class="' + c[0] + '">' + esc(c[1]) + "</li>"; }).join("") + "</ul></span></button>";
+    }).join("");
+    sheetEl.className = "sheet";
+    sheetEl.setAttribute("aria-label", "Fit the food trail");
+    sheetEl.innerHTML = '<div class="grab"></div><button class="close-x" data-act="close" aria-label="Close">✕</button>' +
+      '<div class="sheet-head"><h2>Fit the food trail (★ Bhavna)</h2><p>Choose an option to propose. Nothing changes until the group agrees.</p></div>' +
+      '<div class="sheet-body"><div class="why"><b>Why it did not fit:</b> the guided food trail only runs 16:00–18:30, in town. Lake Boating runs until 16:30 and Lake cycling until 17:35, and the lake is 30 min from town, so the group would miss the start.</div>' +
+      '<div role="radiogroup" aria-label="Options" style="display:grid;gap:8px">' + opts + "</div></div>" +
+      '<div class="sheet-foot"><button class="btn primary block" data-act="propose"' + (S.option ? "" : " disabled") + ">Propose to the group</button></div>";
+  }
+
+  function renderPlanSheet(version) {
+    var v2 = version === 2;
+    var plan = v2 ? V2 : V1;
+    var body;
+    if (S.planTab === "plan") {
+      body = renderPlanRows(plan, { showNew: v2 }) +
+        '<div class="musts"><span>Must-sees:</span>' + mustPills(plan) + "</div>" +
+        (v2 ? '<p class="fine">Seen by you, Bhavna, Jonah and Aruna. Durga and Angel have not opened v2 yet.</p>' : "");
+    } else if (S.planTab === "changes") {
+      body = v2 ? '<p><b>v1 → v2</b> · proposed by you, agreed by all 6</p>' +
+        '<ul class="changes" style="font-size:12.5px;gap:6px"><li class="plus">+ Food trail 16:00–18:30 (Bhavna\'s must-see)</li><li class="move">~ Lake Boating 15:00–15:30, a 30-minute ride (was 1 h 30 m)</li><li class="minus">− Lake cycling</li><li>= Coaker\'s Walk, Bryant Park, Pillar Rocks and Dinner at Astoria unchanged</li></ul>' +
+        '<p class="fine">Older versions stay in the chat, so anyone can see how the plan got here.</p>'
+        : "<p>This is the first draft. Changes will be listed here once the group agrees on a new version.</p>";
+    } else {
+      body = '<p class="fine">Preview of Day 2 during the trip (sample time 08:40).</p>' +
+        '<div class="now"><span class="lbl">Now · until 09:30</span><b>Coaker\'s Walk</b><span class="fine">Leave by 09:45 to reach Bryant Park on time.</span></div>' +
+        '<div class="next"><span class="lbl">Next · 10:00</span><b>Bryant Park</b><span class="fine">15 min walk · open until 18:00</span></div>' +
+        '<div class="next"><span class="lbl">Later · 12:15</span><b>Pillar Rocks</b><span class="fine">35 min drive · closes 17:00</span></div>';
+    }
+    sheetEl.className = "sheet full";
+    sheetEl.setAttribute("aria-label", "Kodai Day 2 plan");
+    function tab(id, label) { return '<button role="tab" data-act="tab" data-tab="' + id + '" aria-selected="' + (S.planTab === id) + '">' + label + "</button>"; }
+    sheetEl.innerHTML = '<div class="sheet-head" style="padding-top:14px"><div class="row" style="align-items:center;justify-content:space-between"><button class="btn link" data-act="close">‹ Back to chat</button><span class="tag">' + (v2 ? "Agreed · 6 of 6" : "Draft") + "</span></div>" +
+      "<h2>Kodai Day 2 plan · " + (v2 ? "v2" : "v1") + "</h2><p>" + (v2 ? "Pinned in The Jackets · updated just now" : "Draft from the Planner · not agreed yet") + "</p>" +
+      '<div class="tabs" role="tablist">' + tab("plan", "Plan") + tab("changes", "What changed") + tab("day", "On the day") + "</div></div>" +
+      '<div class="sheet-body">' + body + "</div>";
+  }
+
+  function renderSheet() {
+    var open = !!S.sheet;
+    sheetEl.hidden = !open; backdropEl.hidden = !open || S.sheet === "plan" || S.sheet === "plan1";
+    if (!open) { sheetEl.innerHTML = ""; return; }
+    if (S.sheet === "ideas") renderIdeasSheet();
+    else if (S.sheet === "fix") renderFixSheet();
+    else if (S.sheet === "plan") renderPlanSheet(2);
+    else if (S.sheet === "plan1") renderPlanSheet(1);
+  }
+
+  function renderSide() {
+    document.getElementById("screens").innerHTML = SCREENS.map(function (s) {
+      return '<button class="screen-btn" data-side="go" data-n="' + s.n + '"' + (S.screen === s.n ? ' aria-current="step"' : "") + '><span class="n">' + s.n + "</span>" + s.label + "</button>";
+    }).join("");
+    document.getElementById("notes").innerHTML = (NOTES[S.screen] || []).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+  }
+
+  function render() {
+    pinnedEl.hidden = S.version < 2;
+    renderLog(); renderSheet(); renderSide();
+  }
+
+  /* ---------- actions ---------- */
+  function collect() { S.collected = true; S.sheet = "ideas"; S.screen = 2; render(); }
+  function donePicks() {
+    S.sheet = null; S.screen = 3;
+    S.log.push({ type: "picks" }); S.log.push({ type: "typing" });
+    render();
+    later(900, function () { S.log = S.log.filter(function (m) { return m.type !== "typing"; }); S.log.push({ type: "draft" }); render(); });
+  }
+  function propose() {
+    var opt = S.option; if (!opt) return;
+    S.sheet = null; S.screen = 5;
+    S.log.push({ type: "proposal", option: opt });
+    S.proposal = { idx: S.log.length - 1, option: opt, votes: [], status: "pending" };
+    render();
+    var seq = VOTES[opt], t = 0;
+    seq.forEach(function (v) {
+      t += 900;
+      later(t, function () { S.log.push({ who: v.who, text: v.text }); S.proposal.votes.push(v); render(); });
+    });
+    later(t + 700, function () { finishVote(); });
+  }
+  function finishVote() {
+    var p = S.proposal; if (!p) return;
+    var against = p.votes.filter(function (v) { return !v.agree; });
+    p.status = against.length ? "rejected" : "agreed";
+    S.log[p.idx].final = { votes: p.votes.slice(), status: p.status };
+    if (p.status === "agreed") { S.version = 2; S.log.push({ type: "agreed" }); }
+    else { S.log.push({ type: "rejected", text: against.map(function (v) { return v.who; }).join(", ") + " prefers another option. The plan stays at v1." }); S.option = null; }
+    S.proposal = null;
+    render();
+  }
+
+  function goTo(n) {
+    reset();
+    if (n >= 2) S.collected = true;
+    if (n === 2) { S.sheet = "ideas"; }
+    if (n >= 3) {
+      S.picks = { boating: "must", astoria: "like", foodtrail: "like", coakers: "like" };
+      S.log.push({ type: "picks" }); S.log.push({ type: "draft" });
+    }
+    if (n === 4) { S.sheet = "fix"; }
+    if (n === 5) { S.option = "shorter"; S.screen = 5; render(); propose(); return; }
+    if (n === 6) {
+      S.option = "shorter";
+      S.log.push({ type: "proposal", option: "shorter", final: { votes: VOTES.shorter.slice(), status: "agreed" } });
+      VOTES.shorter.forEach(function (v) { S.log.push({ who: v.who, text: v.text }); });
+      S.log.push({ type: "agreed" }); S.version = 2; S.sheet = "plan"; S.planTab = "plan";
+    }
+    S.screen = n;
+    render();
+  }
+
+  document.getElementById("phone").addEventListener("click", function (e) {
+    var el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
+    var act = el.getAttribute("data-act");
+    if (act === "collect") collect();
+    else if (act === "notnow") { S.collected = true; S.log.push({ type: "notnow" }); render(); }
+    else if (act === "pick") {
+      var id = el.getAttribute("data-id"), val = el.getAttribute("data-val");
+      if (S.picks[id] === val) delete S.picks[id]; else S.picks[id] = val;
+      var seg = el.parentNode;
+      Array.prototype.forEach.call(seg.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(S.picks[id] === b.getAttribute("data-val"))); });
+      var n = Object.keys(S.picks).length, btn = document.getElementById("done-picks");
+      btn.disabled = !n; btn.textContent = doneLabel(n); updateYouPill();
+    }
+    else if (act === "done-picks") donePicks();
+    else if (act === "fix") { S.sheet = "fix"; S.screen = 4; render(); }
+    else if (act === "accept") {
+      S.accepted = true; S.log.push({ who: ME, text: "Looks good to me ✓" }); render();
+      later(1000, function () { S.log.push({ who: "Bhavna", text: "Hmm, the food trail isn't in it 😕 could it fit somehow?" }); render(); });
+      later(1700, function () { S.log.push({ type: "hint", text: "Tip: “Fit Bhavna's must-see” shows the options and what each one changes." }); render(); });
+    }
+    else if (act === "open-v1") { S.sheet = "plan1"; S.planTab = "plan"; render(); }
+    else if (act === "option") {
+      S.option = el.getAttribute("data-opt");
+      Array.prototype.forEach.call(sheetEl.querySelectorAll(".opt"), function (b) { b.setAttribute("aria-checked", String(b === el)); });
+      sheetEl.querySelector('[data-act="propose"]').disabled = false;
+    }
+    else if (act === "propose") propose();
+    else if (act === "open-plan") { S.sheet = "plan"; S.planTab = "plan"; S.screen = 6; render(); }
+    else if (act === "tab") { S.planTab = el.getAttribute("data-tab"); renderSheet(); }
+    else if (act === "close") { S.sheet = null; render(); }
+  });
+  backdropEl.addEventListener("click", function () { if (S.sheet === "ideas" || S.sheet === "fix") { S.sheet = null; render(); } });
+  function routeFromHash() { var m = /^#screen-([1-6])$/.exec(location.hash); if (m) { goTo(Number(m[1])); return true; } return false; }
+  window.addEventListener("hashchange", routeFromHash);
+  document.querySelector(".side").addEventListener("click", function (e) {
+    var el = e.target.closest("[data-side]"); if (!el) return;
+    if (el.getAttribute("data-side") === "reset") { if (location.hash) location.hash = "start"; reset(); render(); return; }
+    var n = Number(el.getAttribute("data-n")), h = "#screen-" + n;
+    if (location.hash === h) goTo(n); else location.hash = h;
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.sheet) { S.sheet = null; render(); } });
+
+  reset(); render(); routeFromHash();
+})();
+</script>
+
+</body>
+</html>

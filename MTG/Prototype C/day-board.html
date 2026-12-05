@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Day Board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: wireframe canvas; a browser-window frame holds the shared day board (timeline left, ideas tray + details right);
+   scenario, tasks and screen map sit beside it on wide screens and below it on narrow ones.
+   Single light "paper wireframe" look on purpose: grey structure, one blue for interaction, status colours always with words. */
+:root {
+  --canvas: #e8eaed;
+  --paper: #ffffff;
+  --ink: #1b1f25;
+  --ink-2: #545c67;
+  --ink-3: #848c97;
+  --line: #c2c8d0;
+  --line-2: #dde1e6;
+  --fill: #f2f4f6;
+  --fill-2: #e7eaee;
+  --accent: #2c5fd3;
+  --accent-soft: #e6ecfa;
+  --accent-line: #c5d3f3;
+  --ok: #1b7340;
+  --ok-soft: #e2f1e7;
+  --ok-line: #a9d3b8;
+  --bad: #b3302d;
+  --bad-soft: #f7e2e1;
+  --bad-line: #e5b4b2;
+  --warn: #8a5300;
+  --warn-soft: #f8eedb;
+  --shade: rgba(27, 31, 37, 0.36);
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { background: var(--canvas); color: var(--ink); }
+body { margin: 0; font: 14px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.page {
+  max-width: 1320px; margin: 0 auto;
+  padding-block: 22px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background-image: radial-gradient(var(--line-2) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.top { display: grid; gap: 6px; margin-bottom: 18px; max-width: 76ch; }
+.eyebrow { font: 500 11.5px/1.3 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.top h1 { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 600; text-wrap: balance; }
+.top p { margin: 0; color: var(--ink-2); }
+.stamp { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px dashed var(--ink-3); border-radius: 6px; font: 500 11px/1.6 var(--font-mono); color: var(--ink-2); vertical-align: middle; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+@media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- browser frame ---------- */
+.frame { background: var(--paper); border: 1.5px solid var(--line); border-radius: 14px; overflow: hidden; min-width: 0; }
+.frame-bar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line-2); background: var(--fill); }
+.dots { display: flex; gap: 5px; } .dots i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); }
+.url { flex: 1; min-width: 0; font: 12px var(--font-mono); color: var(--ink-3); border: 1px solid var(--line-2); background: var(--paper); border-radius: 7px; padding: 3px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line-2); }
+.title-block { display: grid; gap: 3px; min-width: 0; }
+.title-block h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.meta-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+.people { display: flex; padding-left: 6px; }
+.av { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--paper); background: var(--fill-2); margin-left: -6px; display: grid; place-items: center; font: 600 11px var(--font-mono); color: var(--ink-2); }
+.av.me { background: var(--accent-soft); color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hint-small { font-size: 12px; color: var(--bad); }
+.status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--line-2); background: var(--fill); color: var(--ink-2); }
+.status-pill.ok { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-line); }
+.status-pill.bad { color: var(--bad); background: var(--bad-soft); border-color: var(--bad-line); }
+
+.fair { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 9px 16px; border-bottom: 1px solid var(--line-2); background: var(--fill); font-size: 12.5px; }
+.fair .lbl { font: 600 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); margin-right: 4px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid transparent; }
+.pill b { font-weight: 600; }
+.pill.ok { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-line); }
+.pill.bad { color: var(--bad); background: var(--bad-soft); border-color: var(--bad-line); }
+.pill.warn { color: var(--warn); background: var(--warn-soft); border-color: #e6cf9f; }
+
+.btn { font: 600 13px/1.2 var(--font-ui); border-radius: 9px; padding: 8px 12px; border: 1.5px solid var(--ink-2); background: var(--paper); color: var(--ink); cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { padding: 5px 9px; font-size: 12.5px; }
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+.btn:disabled { opacity: .42; cursor: not-allowed; }
+.btn.link { border: 0; background: none; color: var(--accent); padding: 4px 2px; }
+
+.board { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+@media (max-width: 780px) { .board { grid-template-columns: minmax(0, 1fr); } .timeline-wrap { border-right: 0 !important; border-bottom: 1px solid var(--line-2); } }
+.timeline-wrap { padding: 10px 14px 18px 6px; border-right: 1px solid var(--line-2); min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 0 10px 52px; font-size: 11.5px; color: var(--ink-3); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sw { width: 14px; height: 10px; border-radius: 3px; border: 1.5px solid var(--ink-2); background: var(--paper); display: inline-block; }
+.sw.bad { border-color: var(--bad); background: var(--bad-soft); }
+.sw.open { border: 1px dashed var(--ok-line); background: var(--ok-soft); }
+.timeline { display: grid; grid-template-columns: 46px minmax(0, 1fr); }
+.hours { position: relative; }
+.hour-label { position: absolute; right: 8px; transform: translateY(-50%); font: 500 11px var(--font-mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.track { position: relative; border-left: 1.5px solid var(--line); }
+.track.drop-target { background: rgba(44, 95, 211, 0.03); }
+.gridline { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line-2); }
+.gridline.half { border-top-style: dashed; border-top-color: #e9ecef; }
+.band { position: absolute; left: 0; right: 0; background: var(--ok-soft); border-top: 1px dashed var(--ok-line); border-bottom: 1px dashed var(--ok-line); z-index: 1; pointer-events: none; }
+.band-label { position: absolute; right: 8px; top: 3px; font: 600 10.5px var(--font-mono); color: var(--ok); }
+.block { position: absolute; left: 8px; right: 8px; z-index: 2; border: 1.5px solid var(--ink-2); border-radius: 8px; background: var(--paper); padding: 3px 9px; overflow: hidden; cursor: grab; touch-action: none; display: grid; align-content: start; gap: 1px; text-align: left; }
+.block.fixed { cursor: pointer; border-width: 2.5px; border-style: double; }
+.block.bad { border-color: var(--bad); background: var(--bad-soft); }
+.block.sel { outline: 2.5px solid var(--accent); outline-offset: 1px; }
+.block.src { opacity: .3; }
+.b-top { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; min-width: 0; }
+.b-name { font-weight: 600; font-size: 13px; }
+.b-time { font: 500 11px var(--font-mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.b-issue { font-size: 11.5px; font-weight: 600; color: var(--bad); }
+.tag { font-size: 10.5px; color: var(--ink-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 0 6px; background: var(--fill); white-space: nowrap; }
+.tag.must { color: var(--ink); border-color: var(--ink-3); font-weight: 600; background: var(--paper); }
+.tag.chg { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); font-weight: 600; }
+.conn { position: absolute; left: 16px; z-index: 3; pointer-events: none; font: 500 10.5px var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+.conn.bad { color: var(--bad); font-weight: 600; }
+.free { position: absolute; left: 0; right: 0; text-align: center; transform: translateY(-50%); font: 500 11px var(--font-mono); color: var(--ink-3); z-index: 1; pointer-events: none; }
+.preview { position: absolute; left: 8px; right: 8px; z-index: 4; pointer-events: none; border: 2px dashed var(--accent); border-radius: 8px; background: rgba(44, 95, 211, .07); padding: 3px 9px; display: grid; gap: 1px; align-content: start; }
+.preview.bad { border-color: var(--bad); background: rgba(179, 48, 45, .07); }
+.p-msg { font-size: 12px; font-weight: 600; color: var(--accent); }
+.preview.bad .p-msg { color: var(--bad); }
+
+.right { padding: 12px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.sticky { position: sticky; top: 10px; display: grid; gap: 12px; }
+.tray { border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
+.tray.drop { border-color: var(--bad); background: var(--bad-soft); }
+.tray-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.tray-head b { font: 600 11px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-2); }
+.tray-head span { font-size: 11.5px; color: var(--ink-3); text-align: right; }
+.icard { width: 100%; border: 1.5px solid var(--line); border-radius: 10px; padding: 7px 9px; background: var(--paper); cursor: grab; touch-action: none; display: grid; gap: 3px; text-align: left; }
+.icard.sel { outline: 2.5px solid var(--accent); outline-offset: 1px; }
+.icard .row1 { display: flex; flex-wrap: wrap; gap: 2px 6px; align-items: baseline; }
+.icard .nm { font-weight: 600; font-size: 13px; }
+.icard .meta { font: 11px var(--font-mono); color: var(--ink-2); }
+.empty { font-size: 12px; color: var(--ink-3); padding: 4px 2px; }
+.inspector { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 9px; }
+.inspector h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.facts { display: grid; gap: 2px; font-size: 12.5px; color: var(--ink-2); }
+.facts .mono { font-family: var(--font-mono); font-size: 12px; }
+.ctrl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 6px 8px; align-items: center; font-size: 12.5px; }
+.ctrl select { border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px; background: var(--paper); font: 12.5px var(--font-mono); }
+.stepper { display: inline-flex; align-items: center; gap: 6px; }
+.stepper button { width: 28px; height: 28px; border-radius: 7px; border: 1.5px solid var(--ink-2); background: var(--paper); cursor: pointer; font-weight: 600; }
+.stepper button:disabled { opacity: .35; cursor: not-allowed; }
+.stepper output { font: 600 12.5px var(--font-mono); min-width: 64px; text-align: center; }
+.check { border-radius: 8px; padding: 8px 10px; font-size: 12.5px; display: grid; gap: 4px; }
+.check.ok { background: var(--ok-soft); color: var(--ok); }
+.check.bad { background: var(--bad-soft); color: var(--bad); }
+.check.info { background: var(--warn-soft); color: var(--warn); }
+.check ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.check b { font-weight: 600; }
+.nosel { font-size: 12.5px; color: var(--ink-3); }
+
+.ghost { position: fixed; z-index: 60; pointer-events: none; border: 1.5px solid var(--ink); background: var(--paper); border-radius: 8px; padding: 4px 9px; font-weight: 600; font-size: 12.5px; box-shadow: 0 6px 16px rgba(27, 31, 37, .14); white-space: nowrap; }
+.toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 70; background: var(--ink); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 13px; max-width: calc(100% - 32px); }
+
+.modal-wrap { position: fixed; inset: 0; z-index: 80; background: var(--shade); display: grid; place-items: center; padding: 16px; }
+.modal { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--paper); border: 1.5px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; }
+.modal h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.modal p { margin: 0; }
+.changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font: 12.5px var(--font-mono); color: var(--ink-2); }
+.changes .plus { color: var(--ok); } .changes .minus { color: var(--bad); } .changes .move { color: var(--accent); }
+.votes { display: grid; gap: 6px; }
+.vote { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13px; }
+.vote .who { font-weight: 600; }
+.vote .said { color: var(--ink-2); }
+.fine { font-size: 12px; color: var(--ink-3); }
+
+/* side panel */
+.side { display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 1180px) { .side { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; } }
+.panel { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 8px; min-width: 0; }
+.panel h2 { margin: 0; font: 500 11.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+.panel p { margin: 0; max-width: 62ch; }
+.panel ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; }
+.screens { display: grid; gap: 6px; }
+.screen-btn { display: flex; gap: 8px; align-items: center; text-align: left; border: 1px solid var(--line-2); border-radius: 9px; padding: 7px 9px; background: var(--paper); cursor: pointer; font-size: 13px; }
+.screen-btn .n { font: 600 11px var(--font-mono); width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); color: var(--ink-2); flex: none; }
+.screen-btn[aria-current="step"] { border-color: var(--ink); background: var(--fill); font-weight: 600; }
+.screen-btn[aria-current="step"] .n { background: var(--ink); color: #fff; border-color: var(--ink); }
+details.panel summary { cursor: pointer; font: 500 11.5px var(--font-mono); letter-spacing: .07em; text-transform: uppercase; color: var(--ink-2); }
+.notes { display: grid; gap: 6px; font-size: 13.5px; }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <header class="top">
+    <div class="eyebrow">Mind the Gulf · CS 6750 team project · Prototype C</div>
+    <h1>Day Board <span class="stamp">medium-fidelity wireframe</span></h1>
+    <p>The Jackets build Day 2 of their Kodai Escape together on a shared timeline. Drag ideas into the day: opening hours, travel time and clashes show up while you drag, and a strip at the top shows whose must-sees are in. The group, people, places and opening hours are the same sample data as Prototype A.</p>
+  </header>
+
+  <main class="layout">
+    <section class="frame" aria-label="Prototype">
+      <div class="frame-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url">dayboard.app/the-jackets/kodai-escape/day-2</span></div>
+      <div class="board-head">
+        <div class="title-block">
+          <h2>Kodai Escape · Day 2</h2>
+          <div class="meta-line"><span id="version-pill" class="status-pill">v1 · draft</span><span class="people" aria-label="George, Aruna, Bhavna, Jonah, Durga, Angel"><span class="av me">GE</span><span class="av">AR</span><span class="av">BH</span><span class="av">JO</span><span class="av">DU</span><span class="av">AN</span></span><span>The Jackets · you are editing · Bhavna is viewing</span></div>
+        </div>
+        <div class="actions">
+          <span class="hint-small" id="conflict-hint"></span>
+          <button class="btn" id="undo-btn" data-act="undo">Undo</button>
+          <button class="btn primary" id="propose-btn" data-act="propose">Propose to group</button>
+        </div>
+      </div>
+      <div class="fair" id="fair" aria-live="polite"></div>
+      <div class="board">
+        <div class="timeline-wrap">
+          <div class="legend"><span><i class="sw"></i>fits</span><span><i class="sw bad"></i>clash · reason shown on the block</span><span><i class="sw open"></i>open hours while dragging</span><span>↓ travel time is added between stops</span></div>
+          <div class="timeline">
+            <div class="hours" id="hours" aria-hidden="true"></div>
+            <div class="track" id="track" aria-label="Day 2 timeline, 7:00 to 22:00"></div>
+          </div>
+        </div>
+        <div class="right">
+          <div class="sticky">
+            <div class="tray" id="tray">
+              <div class="tray-head"><b>Ideas not in the day</b><span>drag into the day · drop here to remove</span></div>
+              <div id="tray-list" style="display:grid;gap:8px"></div>
+            </div>
+            <div class="inspector" id="inspector" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>Scenario</h2>
+        <p>You are <b>George</b>, the group's logistics lead. The Jackets' first draft of Day 2 in Kodaikanal is on the board. Bhavna's must-see, the guided food trail, is still in the ideas tray because it did not fit.</p>
+      </section>
+      <section class="panel">
+        <h2>Tasks</h2>
+        <ol>
+          <li>Find out why the food trail does not fit.</li>
+          <li>Change the day so all six must-sees are in it, with no clashes.</li>
+          <li>Propose the day to the group.</li>
+          <li>Check what changed from v1.</li>
+        </ol>
+        <p class="fine">Tip: drag with a mouse or finger, or click an idea and use the details panel.</p>
+      </section>
+      <section class="panel">
+        <h2>Screens</h2>
+        <div class="screens" id="screens"></div>
+        <div><button class="btn small" data-side="reset">Start over</button></div>
+      </section>
+      <details class="panel">
+        <summary>Design notes for this screen</summary>
+        <div class="notes" id="notes"></div>
+      </details>
+    </aside>
+  </main>
+</div>
+<div class="modal-wrap" id="modal" hidden><div class="modal" id="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var K = 0.8, DAY_START = 420, DAY_END = 1320;
+  var AREA = { CW: "Hillside", LK: "Lake", PR: "Pillar Rocks", TN: "Town" };
+  var TRAVEL = { "CW|LK": 15, "CW|PR": 35, "CW|TN": 10, "LK|PR": 35, "LK|TN": 30, "PR|TN": 35 };
+  /* Places, proposers, opening hours and usual times follow Prototype A's "Kodai Escape" sample trip. */
+  var IDEAS = {
+    foodtrail: { name: "Food trail (guided)", area: "TN", dur: 150, fixed: 960, from: "Bhavna", wants: { Bhavna: "must", George: "like", Jonah: "like" } },
+    cycling: { name: "Lake cycling", area: "LK", dur: 60, min: 30, open: [420, 1080], from: "Jonah", wants: { Jonah: "like", Durga: "like" } },
+    coakers: { name: "Coaker's Walk", area: "CW", dur: 90, min: 45, open: [360, 1080], from: "Jonah", wants: { Jonah: "must", Aruna: "like", Angel: "like", Bhavna: "like" } },
+    bryant: { name: "Bryant Park", area: "LK", dur: 90, min: 45, open: [480, 1080], from: "Durga", wants: { Durga: "must", Bhavna: "like" } },
+    pillar: { name: "Pillar Rocks", area: "PR", dur: 105, min: 60, open: [540, 1020], from: "Aruna", wants: { Aruna: "must", Angel: "like", Jonah: "like" } },
+    boating: { name: "Lake Boating", area: "LK", dur: 90, min: 30, open: [540, 1050], from: "Bhavna", wants: { George: "must", Durga: "like", Angel: "like", Bhavna: "like" } },
+    astoria: { name: "Dinner at Astoria", area: "TN", dur: 90, min: 60, open: [1110, 1350], from: "Angel", wants: { Angel: "must", Aruna: "like", Bhavna: "like", Jonah: "like", Durga: "like", George: "like" } }
+  };
+  var ORDER = ["foodtrail", "cycling", "coakers", "bryant", "pillar", "boating", "astoria"];
+  var ME = "George";
+  var PEOPLE = ["George", "Aruna", "Bhavna", "Jonah", "Durga", "Angel"];
+  var OTHERS = PEOPLE.filter(function (p) { return p !== ME; });
+  var MUSTS = { George: "boating", Aruna: "pillar", Bhavna: "foodtrail", Jonah: "coakers", Durga: "bryant", Angel: "astoria" };
+  var MUST_OWNER = {}; Object.keys(MUSTS).forEach(function (p) { MUST_OWNER[MUSTS[p]] = p; });
+  var V1 = { coakers: { s: 480, d: 90 }, bryant: { s: 600, d: 90 }, pillar: { s: 735, d: 105 }, boating: { s: 900, d: 90 }, cycling: { s: 995, d: 60 }, astoria: { s: 1140, d: 90 } };
+  var SCREENS = [
+    { n: 1, label: "Draft day (v1)" }, { n: 2, label: "Why the food trail does not fit" }, { n: 3, label: "Make room" },
+    { n: 4, label: "Food trail placed: clash" }, { n: 5, label: "Shorter boat ride: everything fits" }, { n: 6, label: "Propose and agree" }
+  ];
+  var NOTES = {
+    1: ["The whole day is one timeline, so durations, gaps and travel time are seen rather than worked out in someone's head. This is direct manipulation of the plan itself, which narrows the gulf of evaluation.",
+        "The must-see strip makes fairness visible from the start. Reviewers praised maps, travel times and closure warnings (G2) but complained when the information was wrong or missing (P5)."],
+    2: ["Selecting an idea explains its constraints and checks whether it fits before anything changes (feedforward). The message names what is in the way, not just that there is a problem."],
+    3: ["Ideas can be dragged back to the tray and Undo restores any step (user control and freedom, tolerance). Revising the plan was the most frequent complaint in our review sample (P6), so moving things takes one gesture."],
+    4: ["Clashes appear on the block itself, in words, the moment they happen: overlap, closing time or not enough travel time (immediate feedback, error messages that name the fix).",
+        "While dragging, the idea's hours are shaded on the timeline, so the constraint is visible in the world rather than recalled."],
+    5: ["When the day has no clashes, every must-see chip turns green. The trade-off made (a 30-minute boat ride) stays visible as a 'shortened' tag."],
+    6: ["Changes go to the group as a proposal with a list of differences, not as silent edits. Everyone sees what changed (P1), and anyone whose must-see is missing can decline."]
+  };
+
+  var S, timers = [], drag = null;
+  var track = document.getElementById("track"), hoursEl = document.getElementById("hours");
+  var trayEl = document.getElementById("tray"), trayList = document.getElementById("tray-list");
+  var inspector = document.getElementById("inspector"), fairEl = document.getElementById("fair");
+  var modal = document.getElementById("modal"), modalBox = document.getElementById("modal-box");
+
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function fmt(m) { var h = Math.floor(m / 60), mm = m % 60; return h + ":" + (mm < 10 ? "0" : "") + mm; }
+  function fmtDur(d) { var h = Math.floor(d / 60), m = d % 60; return (h ? h + " h" : "") + (h && m ? " " : "") + (m ? m + " min" : ""); }
+  function travel(a, b) { return a === b ? 5 : (TRAVEL[a + "|" + b] || TRAVEL[b + "|" + a]); }
+  function later(ms, fn) { timers.push(setTimeout(fn, ms)); }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+  function y(min) { return (min - DAY_START) * K; }
+  function who(p) { return p === ME ? "You" : p; }
+
+  function reset() {
+    clearTimers();
+    S = { placed: clone(V1), durs: {}, sel: null, undo: [], version: 1, status: "draft", baseline: clone(V1) };
+    closeModal();
+  }
+  function durOf(id) { return S.placed[id] ? S.placed[id].d : (S.durs[id] || IDEAS[id].dur); }
+  function list(excl) {
+    return Object.keys(S.placed).filter(function (id) { return id !== excl; }).map(function (id) {
+      var p = S.placed[id]; return { id: id, s: p.s, d: p.d, e: p.s + p.d };
+    }).sort(function (a, b) { return a.s - b.s; });
+  }
+  function hoursText(id) {
+    var i = IDEAS[id];
+    if (i.fixed != null) return "runs " + fmt(i.fixed) + "–" + fmt(i.fixed + i.dur) + " only";
+    if (i.sessions) return "sessions at " + i.sessions.map(fmt).join(" or ");
+    return "open " + fmt(i.open[0]) + "–" + fmt(i.open[1]);
+  }
+  function openWindows(id) {
+    var i = IDEAS[id];
+    if (i.fixed != null) return [[i.fixed, i.fixed + i.dur]];
+    if (i.sessions) return i.sessions.map(function (s) { return [s, s + i.dur]; });
+    return [[Math.max(i.open[0], DAY_START), Math.min(i.open[1], DAY_END)]];
+  }
+  function issuesFor(id, s, d, others) {
+    var i = IDEAS[id], e = s + d, out = [], prev = null, next = null;
+    if (s < DAY_START || e > DAY_END) out.push("Outside the day (7:00–22:00)");
+    if (i.fixed != null && s !== i.fixed) out.push("Starts at " + fmt(i.fixed) + " only");
+    if (i.sessions && i.sessions.indexOf(s) < 0) out.push("Sessions start at " + i.sessions.map(fmt).join(" or "));
+    if (i.open) {
+      if (s < i.open[0]) out.push("Opens at " + fmt(i.open[0]));
+      if (e > i.open[1]) out.push("Closes at " + fmt(i.open[1]) + ", " + fmtDur(e - i.open[1]) + " too late");
+    }
+    others.forEach(function (p) {
+      if (p.s < e && s < p.e) out.push("Overlaps " + IDEAS[p.id].name);
+      else if (p.e <= s && (!prev || p.e > prev.e)) prev = p;
+      else if (p.s >= e && (!next || p.s < next.s)) next = p;
+    });
+    if (prev) { var n1 = travel(IDEAS[prev.id].area, i.area); if (s - prev.e < n1) out.push("Needs " + n1 + " min from " + IDEAS[prev.id].name + ", has " + (s - prev.e)); }
+    if (next) { var n2 = travel(i.area, IDEAS[next.id].area); if (next.s - e < n2) out.push("Needs " + n2 + " min to reach " + IDEAS[next.id].name + ", has " + (next.s - e)); }
+    return out;
+  }
+  function blockIssues(id) { var p = S.placed[id]; return issuesFor(id, p.s, p.d, list(id)); }
+  function conflictCount() { return Object.keys(S.placed).filter(function (id) { return blockIssues(id).length; }).length; }
+  function candidates(id, d) {
+    var i = IDEAS[id];
+    if (i.fixed != null) return [i.fixed];
+    if (i.sessions) return i.sessions.slice();
+    var out = []; for (var s = DAY_START; s + d <= DAY_END; s += 5) out.push(s); return out;
+  }
+  function feasibleStarts(id, d) { var others = list(id); return candidates(id, d).filter(function (s) { return !issuesFor(id, s, d, others).length; }); }
+  function joinNames(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
+  function fitHint(id) {
+    var d = durOf(id), f = feasibleStarts(id, d), i = IDEAS[id];
+    if (f.length) return { ok: true, start: f[0], text: "Fits at " + fmt(f[0]) + "–" + fmt(f[0] + d) + (f.length > 1 ? " and at other times." : ".") };
+    if (i.fixed != null || i.sessions) {
+      var s0 = i.fixed != null ? i.fixed : i.sessions[0], iss = issuesFor(id, s0, d, list(id));
+      var blockers = iss.filter(function (t) { return t.indexOf("Overlaps ") === 0; }).map(function (t) { return t.slice(9); });
+      var text = "It " + hoursText(id) + ". " + (blockers.length ? "At that time it overlaps " + joinNames(blockers) + ". Move, shorten or remove " + (blockers.length > 1 ? "them" : "it") + " first." : iss.join(". ") + ".");
+      return { ok: false, text: text };
+    }
+    if (i.min) {
+      for (var dd = d - 5; dd >= i.min; dd -= 5) {
+        var f2 = feasibleStarts(id, dd);
+        if (f2.length) return { ok: false, shorter: dd, start: f2[0], text: "A " + fmtDur(d) + " visit does not fit. It fits if shortened to " + fmtDur(dd) + " (" + fmt(f2[0]) + "–" + fmt(f2[0] + dd) + ")." };
+      }
+    }
+    return { ok: false, text: "No free " + fmtDur(d) + " slot while it is " + hoursText(id) + ". Move or remove something in that window first." };
+  }
+  function changeTag(id) {
+    var p = S.placed[id], v = S.baseline[id];
+    if (!v) return "added";
+    if (p.s !== v.s && p.d !== v.d) return "moved, " + (p.d < v.d ? "shortened" : "longer");
+    if (p.s !== v.s) return "moved";
+    if (p.d !== v.d) return p.d < v.d ? "shortened" : "longer";
+    return "";
+  }
+  function diff() {
+    var out = [];
+    Object.keys(S.placed).sort(function (a, b) { return S.placed[a].s - S.placed[b].s; }).forEach(function (id) {
+      var p = S.placed[id], v = S.baseline[id];
+      if (!v) out.push(["plus", "+ " + IDEAS[id].name + " " + fmt(p.s) + "–" + fmt(p.s + p.d) + " (" + fmtDur(p.d) + ")"]);
+      else {
+        if (p.s !== v.s) out.push(["move", "~ " + IDEAS[id].name + " moved " + fmt(v.s) + " → " + fmt(p.s)]);
+        if (p.d !== v.d) out.push(["move", "~ " + IDEAS[id].name + " " + fmtDur(v.d) + " → " + fmtDur(p.d)]);
+      }
+    });
+    Object.keys(S.baseline).forEach(function (id) { if (!S.placed[id]) out.push(["minus", "− " + IDEAS[id].name]); });
+    return out;
+  }
+  function mustState(person) {
+    var m = MUSTS[person], p = S.placed[m];
+    if (!p) return "out";
+    return blockIssues(m).length ? "clash" : "in";
+  }
+
+  /* ---------- static timeline scaffolding ---------- */
+  function buildScaffold() {
+    var h = (DAY_END - DAY_START) * K;
+    track.style.height = h + "px"; hoursEl.style.height = h + "px";
+    var hh = "", gl = "";
+    for (var m = DAY_START; m <= DAY_END; m += 30) {
+      if (m % 60 === 0) hh += '<span class="hour-label" style="top:' + y(m) + 'px">' + fmt(m) + "</span>";
+      gl += '<div class="gridline' + (m % 60 ? " half" : "") + '" style="top:' + y(m) + 'px"></div>';
+    }
+    hoursEl.innerHTML = hh;
+    track.innerHTML = gl + '<div id="layer-band"></div><div id="layer-dyn"></div><div id="layer-preview"></div>';
+  }
+
+  /* ---------- rendering ---------- */
+  function renderTrack() {
+    var dyn = document.getElementById("layer-dyn"), html = "", items = list(null);
+    items.forEach(function (b, k) {
+      var iss = blockIssues(b.id), i = IDEAS[b.id], tag = changeTag(b.id), owner = MUST_OWNER[b.id];
+      var hgt = Math.max(b.d * K, 22);
+      var tags = (owner ? '<span class="tag must">★ ' + who(owner) + "</span>" : "") + (i.fixed != null ? '<span class="tag">fixed start</span>' : "") + (tag ? '<span class="tag chg">' + tag + "</span>" : "");
+      html += '<div class="block' + (iss.length ? " bad" : "") + (i.fixed != null ? " fixed" : "") + (S.sel === b.id ? " sel" : "") + (drag && drag.started && drag.id === b.id ? " src" : "") +
+        '" data-drag="' + b.id + '" data-from="track" tabindex="0" role="button" aria-label="' + esc(i.name + ", " + fmt(b.s) + " to " + fmt(b.e) + (iss.length ? ", clash: " + iss[0] : "")) + '" style="top:' + y(b.s) + "px;height:" + hgt + 'px">' +
+        '<div class="b-top"><span class="b-name">' + esc(i.name) + "</span>" + (b.d >= 60 ? "" : '<span class="b-time">' + fmt(b.s) + "–" + fmt(b.e) + "</span>") + tags + "</div>" +
+        (b.d >= 60 ? '<span class="b-time">' + fmt(b.s) + "–" + fmt(b.e) + " · " + AREA[i.area] + "</span>" : "") +
+        (iss.length && b.d >= 60 ? '<span class="b-issue">⚠ ' + esc(iss[0]) + "</span>" : "") + "</div>";
+      var nx = items[k + 1];
+      if (nx && nx.s >= b.e) {
+        var need = travel(i.area, IDEAS[nx.id].area), gap = nx.s - b.e;
+        if (gap < need || gap >= 12) html += '<span class="conn' + (gap < need ? " bad" : "") + '" style="top:' + (y(b.e) + 2) + 'px">↓ ' + need + " min" + (gap < need ? " needed, " + gap + " free" : "") + "</span>";
+        var free = gap - need;
+        if (free >= 30) html += '<span class="free" style="top:' + (y(b.e + need + free / 2) + 6) + 'px">free ' + fmtDur(free) + "</span>";
+      }
+    });
+    dyn.innerHTML = html;
+  }
+  function renderBands(id) {
+    var el = document.getElementById("layer-band");
+    if (!id) { el.innerHTML = ""; return; }
+    el.innerHTML = openWindows(id).map(function (w, k) {
+      return '<div class="band" style="top:' + y(w[0]) + "px;height:" + (w[1] - w[0]) * K + 'px">' + (k === 0 ? '<span class="band-label">' + esc(hoursText(id)) + "</span>" : "") + "</div>";
+    }).join("");
+  }
+  function renderTray() {
+    var ids = ORDER.filter(function (id) { return !S.placed[id]; });
+    trayList.innerHTML = ids.length ? ids.map(function (id) {
+      var i = IDEAS[id], owner = MUST_OWNER[id], removed = !!S.baseline[id];
+      return '<button type="button" class="icard' + (S.sel === id ? " sel" : "") + '" data-drag="' + id + '" data-from="tray">' +
+        '<span class="row1"><span class="nm">' + esc(i.name) + "</span>" + (owner ? '<span class="tag must">★ ' + who(owner) + "</span>" : "") + (removed ? '<span class="tag chg">removed</span>' : "") + "</span>" +
+        '<span class="meta">' + fmtDur(durOf(id)) + " · " + esc(hoursText(id)) + " · " + AREA[i.area] + "</span></button>";
+    }).join("") : '<div class="empty">Every idea is in the day.</div>';
+  }
+  function renderFair() {
+    fairEl.innerHTML = '<span class="lbl">Must-sees in the day</span>' + PEOPLE.map(function (p) {
+      var st = mustState(p), nm = IDEAS[MUSTS[p]].name;
+      var cls = st === "in" ? "ok" : st === "clash" ? "warn" : "bad", ic = st === "in" ? "✓" : st === "clash" ? "⚠" : "✗";
+      return '<span class="pill ' + cls + '">' + ic + " <b>" + who(p) + "</b> " + esc(nm) + (st === "clash" ? " (clash)" : st === "out" ? " (not in)" : "") + "</span>";
+    }).join("");
+  }
+  function renderHead() {
+    var vp = document.getElementById("version-pill"), n = conflictCount();
+    if (S.status === "agreed") { vp.className = "status-pill ok"; vp.textContent = "v" + S.version + " · agreed by 6 of 6"; }
+    else if (S.status === "declined") { vp.className = "status-pill bad"; vp.textContent = "v" + S.version + " draft · not agreed yet"; }
+    else { vp.className = "status-pill"; vp.textContent = "v" + S.version + " · draft"; }
+    document.getElementById("undo-btn").disabled = !S.undo.length;
+    var pb = document.getElementById("propose-btn");
+    pb.disabled = n > 0 || S.status === "agreed";
+    document.getElementById("conflict-hint").textContent = n ? "Fix " + n + " clash" + (n > 1 ? "es" : "") + " before proposing" : "";
+  }
+  function renderInspector() {
+    var id = S.sel;
+    if (!id) { inspector.innerHTML = '<h3>Details</h3><p class="nosel">Select an idea or a block to see its hours, who wants it and whether it fits.</p>'; return; }
+    var i = IDEAS[id], placed = !!S.placed[id], d = durOf(id);
+    var wants = PEOPLE.filter(function (p) { return i.wants[p]; }).map(function (p) { return (i.wants[p] === "must" ? "★ " : "👍 ") + who(p); }).join(" · ");
+    var html = "<h3>" + esc(i.name) + "</h3>" +
+      '<div class="facts"><span class="mono">' + esc(hoursText(id)) + " · " + AREA[i.area] + " · usual length " + fmtDur(i.dur) + "</span><span>Suggested by " + who(i.from) + (wants ? " · wanted by " + wants : "") + "</span></div>";
+    var canResize = i.fixed == null && !i.sessions && i.min;
+    var stepper = canResize ? '<span class="stepper"><button type="button" data-act="dur" data-delta="-15" aria-label="Shorter"' + (d - 15 < i.min ? " disabled" : "") + '>−</button><output>' + fmtDur(d) + '</output><button type="button" data-act="dur" data-delta="15" aria-label="Longer"' + (d + 15 > i.dur + 60 ? " disabled" : "") + ">+</button></span>" : '<span class="mono">' + fmtDur(d) + "</span>";
+    if (placed) {
+      var p = S.placed[id], iss = blockIssues(id);
+      html += '<div class="ctrl"><label for="start-sel">Starts</label>' + startSelect(id, d, p.s, i.fixed != null) + "<span>Length</span>" + stepper + "</div>";
+      html += iss.length ? '<div class="check bad"><b>⚠ Clash</b><ul>' + iss.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul></div>"
+        : '<div class="check ok"><b>✓ Fits</b><span>' + fmt(p.s) + "–" + fmt(p.s + p.d) + ", open and reachable in time.</span></div>";
+      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small danger" data-act="remove">Remove from day</button>' + (i.fixed != null ? '<span class="fine">Fixed start: the guided trail only starts at ' + fmt(i.fixed) + ".</span>" : "") + "</div>";
+    } else {
+      var hint = fitHint(id);
+      html += '<div class="ctrl"><span>Length</span>' + stepper + "</div>";
+      html += '<div class="check ' + (hint.ok ? "ok" : "info") + '"><b>' + (hint.ok ? "✓ Can fit" : "Why it does not fit yet") + "</b><span>" + esc(hint.text) + "</span>" +
+        (hint.shorter ? '<button class="btn small" data-act="shorten" data-to="' + hint.shorter + '" style="justify-self:start">Shorten to ' + fmtDur(hint.shorter) + "</button>" : "") + "</div>";
+      html += '<div class="ctrl"><label for="start-sel">Add at</label>' + startSelect(id, d, hint.ok ? hint.start : (i.fixed != null ? i.fixed : (i.sessions ? i.sessions[0] : Math.max(i.open[0], DAY_START))), false) + "</div>" +
+        '<div><button class="btn small primary" data-act="add">Add to day</button> <span class="fine">or drag the card onto the timeline</span></div>';
+    }
+    inspector.innerHTML = html;
+  }
+  function startSelect(id, d, cur, disabled) {
+    var opts = candidates(id, d); if (opts.indexOf(cur) < 0) opts.push(cur); opts.sort(function (a, b) { return a - b; });
+    return '<select id="start-sel" data-act="start"' + (disabled ? " disabled" : "") + ">" + opts.map(function (s) { return '<option value="' + s + '"' + (s === cur ? " selected" : "") + ">" + fmt(s) + "–" + fmt(s + d) + "</option>"; }).join("") + "</select>";
+  }
+  function inferScreen() {
+    if (!modal.hidden || S.status === "agreed") return 6;
+    var roomMade = !S.placed.cycling;
+    if (S.placed.foodtrail) return conflictCount() ? 4 : 5;
+    if (S.sel === "foodtrail") return roomMade ? 3 : 2;
+    return roomMade ? 3 : 1;
+  }
+  function renderSide() {
+    var cur = inferScreen();
+    document.getElementById("screens").innerHTML = SCREENS.map(function (s) {
+      return '<button class="screen-btn" data-side="go" data-n="' + s.n + '"' + (cur === s.n ? ' aria-current="step"' : "") + '><span class="n">' + s.n + "</span>" + s.label + "</button>";
+    }).join("");
+    document.getElementById("notes").innerHTML = (NOTES[cur] || []).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+  }
+  function render() { renderTrack(); renderTray(); renderFair(); renderHead(); renderInspector(); renderSide(); }
+
+  /* ---------- mutations ---------- */
+  function snapshot() { S.undo.push({ placed: clone(S.placed), durs: clone(S.durs), status: S.status, version: S.version, baseline: clone(S.baseline) }); if (S.undo.length > 50) S.undo.shift(); }
+  function touched() { if (S.status === "agreed") { S.version += 1; S.status = "draft"; } else if (S.status === "declined") { S.status = "draft"; } }
+  function place(id, s) { snapshot(); touched(); S.placed[id] = { s: s, d: durOf(id) }; delete S.durs[id]; S.sel = id; render(); }
+  function removeFromDay(id) { snapshot(); touched(); S.durs[id] = S.placed[id].d; delete S.placed[id]; S.sel = id; render(); }
+  function setDur(id, d) {
+    snapshot(); touched();
+    if (S.placed[id]) S.placed[id].d = d; else S.durs[id] = d;
+    render();
+  }
+  function undo() { var u = S.undo.pop(); if (!u) return; S.placed = u.placed; S.durs = u.durs; S.status = u.status; S.version = u.version; S.baseline = u.baseline; render(); toast("Undone"); }
+  var toastT = null;
+  function toast(msg) { var t = document.getElementById("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 1800); }
+
+  /* ---------- drag and drop (pointer events: mouse, pen and touch) ---------- */
+  function snapStart(id, rawStart, d) {
+    var i = IDEAS[id];
+    if (i.fixed != null) return i.fixed;
+    if (i.sessions) { return i.sessions.reduce(function (a, b) { return Math.abs(b - rawStart) < Math.abs(a - rawStart) ? b : a; }); }
+    var s = Math.round(rawStart / 5) * 5;
+    var others = list(id), prev = null;
+    others.forEach(function (p) { if (p.e <= s + 20 && (!prev || p.e > prev.e)) prev = p; });
+    if (prev) { var earliest = prev.e + travel(IDEAS[prev.id].area, i.area); if (Math.abs(s - earliest) <= 15) s = earliest; }
+    return Math.max(DAY_START, Math.min(DAY_END - d, s));
+  }
+  function overTrack(cx, cy) { var r = track.getBoundingClientRect(); return cx >= r.left - 30 && cx <= r.right + 10 && cy >= r.top - 20 && cy <= r.bottom + 20; }
+  function overTray(cx, cy) { var r = trayEl.getBoundingClientRect(); return cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom; }
+  function updateDrag() {
+    if (!drag || !drag.started) return;
+    var g = drag.ghost, cx = drag.cx, cy = drag.cy, prevEl = document.getElementById("layer-preview");
+    if (overTrack(cx, cy)) {
+      var r = track.getBoundingClientRect(), d = durOf(drag.id);
+      var raw = DAY_START + (cy - r.top - drag.grab) / K;
+      var s = snapStart(drag.id, raw, d), iss = issuesFor(drag.id, s, d, list(drag.id));
+      drag.target = s; drag.where = "track";
+      prevEl.innerHTML = '<div class="preview' + (iss.length ? " bad" : "") + '" style="top:' + y(s) + "px;height:" + Math.max(d * K, 22) + 'px"><span class="b-time">' + fmt(s) + "–" + fmt(s + d) + " · " + esc(IDEAS[drag.id].name) + '</span><span class="p-msg">' + (iss.length ? "⚠ " + esc(iss[0]) : "✓ Fits here") + "</span></div>";
+      g.hidden = true; track.classList.add("drop-target"); trayEl.classList.remove("drop");
+    } else {
+      prevEl.innerHTML = ""; g.hidden = false; track.classList.remove("drop-target");
+      g.style.left = (cx + 12) + "px"; g.style.top = (cy + 10) + "px";
+      if (drag.from === "track" && overTray(cx, cy)) { drag.where = "tray"; trayEl.classList.add("drop"); g.textContent = "Remove " + IDEAS[drag.id].name + " from the day"; }
+      else { drag.where = null; trayEl.classList.remove("drop"); g.textContent = IDEAS[drag.id].name; }
+    }
+  }
+  function autoScroll() {
+    if (!drag || !drag.started) return;
+    var edge = 56, v = 0;
+    if (drag.cy > window.innerHeight - edge) v = 14; else if (drag.cy < edge) v = -14;
+    if (v) { window.scrollBy(0, v); updateDrag(); }
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+  document.addEventListener("pointerdown", function (e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    var el = e.target.closest("[data-drag]"); if (!el) return;
+    var id = el.getAttribute("data-drag"), from = el.getAttribute("data-from");
+    var r = el.getBoundingClientRect();
+    drag = { id: id, from: from, x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, started: false, grab: from === "track" ? (e.clientY - r.top) : 10, el: el, pid: e.pointerId };
+    try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  document.addEventListener("pointermove", function (e) {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag.cx = e.clientX; drag.cy = e.clientY;
+    if (!drag.started) {
+      if (Math.abs(e.clientX - drag.x0) + Math.abs(e.clientY - drag.y0) < 6) return;
+      drag.started = true; document.body.classList.add("dragging");
+      var g = document.createElement("div"); g.className = "ghost"; g.textContent = IDEAS[drag.id].name; document.body.appendChild(g); drag.ghost = g;
+      S.sel = drag.id; renderBands(drag.id); renderTrack(); renderTray(); renderInspector();
+      drag.raf = requestAnimationFrame(autoScroll);
+    }
+    e.preventDefault();
+    updateDrag();
+  });
+  function endDrag(e, cancelled) {
+    if (!drag || (e && e.pointerId !== drag.pid)) return;
+    var dg = drag; drag = null;
+    if (dg.raf) cancelAnimationFrame(dg.raf);
+    if (!dg.started) { S.sel = dg.id; render(); return; }
+    document.body.classList.remove("dragging");
+    if (dg.ghost) dg.ghost.remove();
+    document.getElementById("layer-preview").innerHTML = ""; renderBands(null);
+    track.classList.remove("drop-target"); trayEl.classList.remove("drop");
+    if (cancelled) { render(); return; }
+    if (dg.where === "track" && dg.target != null) {
+      var cur = S.placed[dg.id];
+      if (cur && cur.s === dg.target) { render(); return; }
+      place(dg.id, dg.target);
+      var iss = blockIssues(dg.id);
+      toast(iss.length ? "Placed with a clash: " + iss[0] : IDEAS[dg.id].name + " placed at " + fmt(dg.target));
+    } else if (dg.where === "tray") { removeFromDay(dg.id); toast(IDEAS[dg.id].name + " moved back to the ideas"); }
+    else render();
+  }
+  document.addEventListener("pointerup", function (e) { endDrag(e, false); });
+  document.addEventListener("pointercancel", function (e) { endDrag(e, true); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { if (drag) { endDrag({ pointerId: drag.pid }, true); } else if (!modal.hidden) closeModal(); }
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches(".block")) { e.preventDefault(); S.sel = e.target.getAttribute("data-drag"); render(); }
+  });
+
+  /* ---------- clicks in the board ---------- */
+  document.querySelector(".frame").addEventListener("click", function (e) {
+    var el = e.target.closest("[data-act]"); if (!el || el.disabled) return;
+    var act = el.getAttribute("data-act"), id = S.sel;
+    if (act === "undo") undo();
+    else if (act === "propose") openPropose();
+    else if (act === "remove" && id) removeFromDay(id);
+    else if (act === "dur" && id) { var nd = durOf(id) + Number(el.getAttribute("data-delta")); var i = IDEAS[id]; if (nd >= i.min && nd <= i.dur + 60) setDur(id, nd); }
+    else if (act === "shorten" && id) setDur(id, Number(el.getAttribute("data-to")));
+    else if (act === "add" && id) { var sel = document.getElementById("start-sel"); place(id, Number(sel.value)); var iss = blockIssues(id); toast(iss.length ? "Added with a clash: " + iss[0] : IDEAS[id].name + " added at " + fmt(Number(sel.value))); }
+  });
+  document.querySelector(".frame").addEventListener("change", function (e) {
+    if (e.target.id === "start-sel" && S.sel && S.placed[S.sel]) { place(S.sel, Number(e.target.value)); }
+  });
+
+  /* ---------- proposal ---------- */
+  var SAYS = { Bhavna: "Yesss, the food trail is in 🙌 thank you!", Jonah: "Works for me 👍", Aruna: "👍 Pillar Rocks is in", Durga: "ok!", Angel: "Dinner at 7, perfect" };
+  function voteOf(person) {
+    var m = MUSTS[person], st = mustState(person);
+    if (st === "out") return { agree: false, text: IDEAS[m].name + " is my must-see and it is not in the day 😕" };
+    if (st === "clash") return { agree: false, text: "My must-see has a clash: " + blockIssues(m)[0] };
+    return { agree: true, text: SAYS[person] || "Works for me 👍" };
+  }
+  function changesHtml() {
+    var ch = diff();
+    return ch.length ? '<ul class="changes">' + ch.map(function (c) { return '<li class="' + c[0] + '">' + esc(c[1]) + "</li>"; }).join("") + "</ul>" : '<p class="fine">No changes from v' + S.version + " yet.</p>";
+  }
+  function fairHtml() { return '<div style="display:flex;flex-wrap:wrap;gap:6px">' + fairEl.innerHTML.replace(/<span class="lbl">.*?<\/span>/, "") + "</div>"; }
+  function openPropose() {
+    modal.hidden = false;
+    modalBox.innerHTML = '<h2 id="modal-title">Propose Day 2 to the group</h2>' +
+      "<p>" + joinNames(OTHERS) + " will see the day with these changes highlighted and can agree or decline.</p>" +
+      '<div><p class="fine" style="margin-bottom:4px">Changes from v' + S.version + "</p>" + changesHtml() + "</div>" +
+      '<div><p class="fine" style="margin-bottom:4px">Must-sees</p>' + fairHtml() + "</div>" +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-m="send">Send proposal</button><button class="btn" data-m="close">Keep editing</button></div>';
+    renderSide();
+    var b = modalBox.querySelector('[data-m="send"]'); if (b) b.focus();
+  }
+  function sendProposal() {
+    var votes = OTHERS.map(function (p) { var v = voteOf(p); v.who = p; return v; });
+    modalBox.innerHTML = '<h2 id="modal-title">Waiting for the group</h2><p class="fine">Proposal sent. Answers appear as people respond.</p>' +
+      '<div class="votes" id="votes"><div class="vote"><span class="av me">GE</span><span><span class="who">You</span> <span class="pill ok">✓ proposed</span></span></div></div><div id="verdict"></div>';
+    var t = 0;
+    votes.forEach(function (v) {
+      t += 700;
+      later(t, function () {
+        var row = document.createElement("div"); row.className = "vote";
+        row.innerHTML = '<span class="av">' + v.who.slice(0, 2).toUpperCase() + '</span><span><span class="who">' + v.who + '</span> <span class="pill ' + (v.agree ? "ok" : "bad") + '">' + (v.agree ? "✓ agrees" : "✗ declines") + '</span><br><span class="said">' + esc(v.text) + "</span></span>";
+        var host = document.getElementById("votes"); if (host) host.appendChild(row);
+      });
+    });
+    later(t + 600, function () {
+      var no = votes.filter(function (v) { return !v.agree; }), verdict = document.getElementById("verdict"); if (!verdict) return;
+      if (!no.length) {
+        S.status = "agreed"; S.version += 1;
+        verdict.innerHTML = '<div class="check ok"><b>✓ Agreed by all 6. Day 2 is now v' + S.version + ".</b><span>Changes from the earlier version stay tagged on the board.</span></div>" +
+          '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" data-m="close">Back to the board</button></div>';
+      } else {
+        S.status = "declined";
+        verdict.innerHTML = '<div class="check bad"><b>Not agreed: ' + joinNames(no.map(function (v) { return v.who; })) + " declined.</b><span>The day stays a draft. Change it and propose again.</span></div>" +
+          '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" data-m="close">Keep editing</button></div>';
+      }
+      render();
+    });
+  }
+  function closeModal() { modal.hidden = true; modalBox.innerHTML = ""; if (S) renderSide(); }
+  modal.addEventListener("click", function (e) {
+    if (e.target === modal) { closeModal(); return; }
+    var b = e.target.closest("[data-m]"); if (!b) return;
+    if (b.getAttribute("data-m") === "send") sendProposal(); else closeModal();
+  });
+
+  /* ---------- screen jumps ---------- */
+  function goTo(n) {
+    reset();
+    if (n >= 2) S.sel = "foodtrail";
+    if (n >= 3) { S.durs.cycling = 60; delete S.placed.cycling; }
+    if (n >= 4) { S.placed.foodtrail = { s: 960, d: 150 }; }
+    if (n >= 5) { S.placed.boating.d = 30; }
+    render();
+    if (n === 6) { openPropose(); sendProposal(); }
+  }
+  function routeFromHash() { var m = /^#screen-([1-6])$/.exec(location.hash); if (m) { goTo(Number(m[1])); return true; } return false; }
+  window.addEventListener("hashchange", routeFromHash);
+  document.querySelector(".side").addEventListener("click", function (e) {
+    var el = e.target.closest("[data-side]"); if (!el) return;
+    if (el.getAttribute("data-side") === "reset") { if (location.hash) location.hash = "start"; reset(); render(); return; }
+    var n = Number(el.getAttribute("data-n")), h = "#screen-" + n;
+    if (location.hash === h) goTo(n); else location.hash = h;
+  });
+
+  buildScaffold(); reset(); render(); routeFromHash();
+})();
+</script>
+
+</body>
+</html>
